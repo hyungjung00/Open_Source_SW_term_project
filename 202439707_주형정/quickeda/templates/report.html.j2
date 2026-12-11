@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<style>
+  body { font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+         margin: 0; background: #f6f7f9; color: #222; }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { margin: 0 0 4px; font-size: 26px; }
+  .meta { color: #666; font-size: 13px; margin-bottom: 24px; }
+  section { background: #fff; border: 1px solid #e3e5e8; border-radius: 10px;
+            padding: 20px 22px; margin-bottom: 18px; }
+  h2 { font-size: 18px; margin: 0 0 14px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .card { background: #f2f5f9; border-radius: 8px; padding: 12px 14px; }
+  .card b { display: block; font-size: 22px; }
+  .card span { font-size: 12px; color: #555; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid #eee; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { background: #fafbfc; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+  img { max-width: 100%; }
+  .tag { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #e8eef7; color: #2c4f7c; }
+  .warn { color: #b03a2e; }
+  .muted { color: #888; }
+  footer { text-align: center; color: #999; font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>{{ title }}</h1>
+  <div class="meta">{{ source }} · 생성 {{ generated }} · QuickEDA v{{ version }}</div>
+
+  <section>
+    <h2>1. 데이터 개요</h2>
+    <div class="cards">
+      <div class="card"><b>{{ r.overview.rows }}</b><span>행</span></div>
+      <div class="card"><b>{{ r.overview.cols }}</b><span>열</span></div>
+      <div class="card"><b>{{ r.missing_total }}%</b><span>전체 결측 비율</span></div>
+      <div class="card"><b>{{ r.overview.duplicates }}</b><span>중복 행</span></div>
+      <div class="card"><b>{{ r.overview.memory_kb }} KB</b><span>메모리</span></div>
+    </div>
+    <table style="margin-top:16px">
+      <tr><th>컬럼</th><th>dtype</th><th>분류</th><th>고유값 수</th></tr>
+      {% for c in r.overview.columns %}
+      <tr><td>{{ c.name }}</td><td>{{ c.dtype }}</td><td><span class="tag">{{ c.kind }}</span></td><td>{{ c.unique }}</td></tr>
+      {% endfor %}
+    </table>
+  </section>
+
+  <section>
+    <h2>2. 결측치</h2>
+    {% if r.missing_img %}
+      <img src="data:image/png;base64,{{ r.missing_img }}" alt="결측치 비율">
+      <table style="margin-top:12px">
+        <tr><th>컬럼</th><th>결측 개수</th><th>비율(%)</th></tr>
+        {% for m in r.missing if m.count > 0 %}
+        <tr><td>{{ m.name }}</td><td>{{ m.count }}</td><td class="{{ 'warn' if m.ratio >= 20 }}">{{ m.ratio }}</td></tr>
+        {% endfor %}
+      </table>
+    {% else %}
+      <p class="muted">결측치가 없습니다.</p>
+    {% endif %}
+  </section>
+
+  <section>
+    <h2>3. 숫자형 기술통계</h2>
+    {% if r.numeric %}
+    <table>
+      <tr><th>컬럼</th><th>개수</th><th>평균</th><th>표준편차</th><th>최소</th><th>Q1</th><th>중앙값</th><th>Q3</th><th>최대</th><th>왜도</th><th>이상치</th></tr>
+      {% for s in r.numeric %}
+      <tr><td>{{ s.name }}</td><td>{{ s.count }}</td><td>{{ '%.2f' % s.mean }}</td><td>{{ '%.2f' % s.std }}</td>
+          <td>{{ '%.2f' % s.min }}</td><td>{{ '%.2f' % s.q1 }}</td><td>{{ '%.2f' % s.median }}</td>
+          <td>{{ '%.2f' % s.q3 }}</td><td>{{ '%.2f' % s.max }}</td><td>{{ '%.2f' % s.skew }}</td>
+          <td class="{{ 'warn' if s.outliers > 0 }}">{{ s.outliers }}</td></tr>
+      {% endfor %}
+    </table>
+    <p class="muted" style="font-size:12px">이상치: IQR 규칙(Q1−1.5×IQR 미만, Q3+1.5×IQR 초과) 기준</p>
+    {% else %}<p class="muted">숫자형 컬럼이 없습니다.</p>{% endif %}
+  </section>
+
+  <section>
+    <h2>4. 범주형 요약</h2>
+    {% if r.categorical %}
+    <table>
+      <tr><th>컬럼</th><th>고유값 수</th><th>상위 값 (빈도)</th></tr>
+      {% for c in r.categorical %}
+      <tr><td>{{ c.name }}</td><td>{{ c.unique }}</td>
+          <td style="text-align:left">{% for k, v in c.top %}{{ k }} ({{ v }}){% if not loop.last %}, {% endif %}{% endfor %}</td></tr>
+      {% endfor %}
+    </table>
+    {% else %}<p class="muted">범주형 컬럼이 없습니다.</p>{% endif %}
+  </section>
+
+  {% if r.plots %}
+  <section>
+    <h2>5. 컬럼별 분포</h2>
+    <div class="grid">
+      {% for p in r.plots %}<img src="data:image/png;base64,{{ p.img }}" alt="{{ p.name }} 분포">{% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <section>
+    <h2>6. 상관관계</h2>
+    {% if r.heatmap_img %}
+      <img src="data:image/png;base64,{{ r.heatmap_img }}" alt="상관관계 히트맵">
+      <h3 style="font-size:15px">|r| ≥ {{ r.corr_threshold }} 인 변수 쌍</h3>
+      {% if r.strong_pairs %}
+      <table>
+        <tr><th>변수 A</th><th>변수 B</th><th>r</th></tr>
+        {% for p in r.strong_pairs %}<tr><td>{{ p.a }}</td><td style="text-align:left">{{ p.b }}</td><td>{{ p.r }}</td></tr>{% endfor %}
+      </table>
+      {% else %}<p class="muted">기준 이상의 강한 상관관계가 없습니다.</p>{% endif %}
+    {% else %}<p class="muted">숫자형 컬럼이 2개 미만이라 상관관계를 계산하지 않았습니다.</p>{% endif %}
+  </section>
+
+  <footer>Generated by QuickEDA · 202439707 주형정</footer>
+</main>
+</body>
+</html>
